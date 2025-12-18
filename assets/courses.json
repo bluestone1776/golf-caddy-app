@@ -1,0 +1,89 @@
+{
+  "courses": [
+    {
+      "id": "pebble-beach",
+      "name": "Pebble Beach Golf Links",
+      "city": "Pebble Beach",
+      "state": "CA",
+      "latitude": 36.5681,
+      "longitude": -121.9496,
+      "holes": [
+        {"number": 1, "par": 4, "green": {"front": 320, "middle": 330, "back": 340}},
+        {"number": 2, "par": 5, "green": {"front": 480, "middle": 500, "back": 520}},
+        {"number": 3, "par": 4, "green": {"front": 170, "middle": 180, "back": 190}},
+        {"number": 4, "par": 4, "green": {"front": 300, "middle": 310, "back": 320}},
+        {"number": 5, "par": 3, "green": {"front": 140, "middle": 150, "back": 160}},
+        {"number": 6, "par": 5, "green": {"front": 460, "middle": 480, "back": 500}},
+        {"number": 7, "par": 3, "green": {"front": 90, "middle": 100, "back": 110}},
+        {"number": 8, "par": 4, "green": {"front": 380, "middle": 400, "back": 420}},
+        {"number": 9, "par": 4, "green": {"front": 420, "middle": 440, "back": 460}},
+        {"number": 10, "par": 4, "green": {"front": 380, "middle": 400, "back": 420}},
+        {"number": 11, "par": 4, "green": {"front": 340, "middle": 360, "back": 380}},
+        {"number": 12, "par": 3, "green": {"front": 170, "middle": 180, "back": 190}},
+        {"number": 13, "par": 4, "green": {"front": 360, "middle": 380, "back": 400}},
+        {"number": 14, "par": 5, "green": {"front": 500, "middle": 520, "back": 540}},
+        {"number": 15, "par": 4, "green": {"front": 380, "middle": 400, "back": 420}},
+        {"number": 16, "par": 4, "green": {"front": 360, "middle": 380, "back": 400}},
+        {"number": 17, "par": 3, "green": {"front": 170, "middle": 180, "back": 190}},
+        {"number": 18, "par": 5, "green": {"front": 500, "middle": 520, "back": 540}}
+      ]
+    },
+    {
+      "id": "augusta-national",
+      "name": "Augusta National Golf Club",
+      "city": "Augusta",
+      "state": "GA",
+      "latitude": 33.5030,
+      "longitude": -82.0199,
+      "holes": [
+        {"number": 1, "par": 4, "green": {"front": 365, "middle": 375, "back": 385}},
+        {"number": 2, "par": 5, "green": {"front": 550, "middle": 575, "back": 600}},
+        {"number": 3, "par": 4, "green": {"front": 320, "middle": 340, "back": 360}},
+        {"number": 4, "par": 3, "green": {"front": 200, "middle": 210, "back": 220}},
+        {"number": 5, "par": 4, "green": {"front": 420, "middle": 440, "back": 460}},
+        {"number": 6, "par": 3, "green": {"front": 160, "middle": 170, "back": 180}},
+        {"number": 7, "par": 4, "green": {"front": 350, "middle": 365, "back": 380}},
+        {"number": 8, "par": 5, "green": {"front": 520, "middle": 540, "back": 560}},
+        {"number": 9, "par": 4, "green": {"front": 430, "middle": 450, "back": 470}},
+        {"number": 10, "par": 4, "green": {"front": 450, "middle": 470, "back": 490}},
+        {"number": 11, "par": 4, "green": {"front": 455, "middle": 475, "back": 495}},
+        {"number": 12, "par": 3, "green": {"front": 140, "middle": 150, "back": 160}},
+        {"number": 13, "par": 5, "green": {"front": 480, "middle": 510, "back": 540}},
+        {"number": 14, "par": 4, "green": {"front": 400, "middle": 420, "back": 440}},
+        {"number": 15, "par": 5, "green": {"front": 500, "middle": 530, "back": 560}},
+        {"number": 16, "par": 3, "green": {"front": 150, "middle": 170, "back": 190}},
+        {"number": 17, "par": 4, "green": {"front": 400, "middle": 420, "back": 440}},
+        {"number": 18, "par": 4, "green": {"front": 405, "middle": 425, "back": 445}}
+      ]
+    },
+    {
+      "id": "st-andrews",
+      "name": "St. Andrews Links - Old Course",
+      "city": "St. Andrews",
+      "state": "Scotland",
+      "latitude": 56.3398,
+      "longitude": -2.8081,
+      "holes": [
+        {"number": 1, "par": 4, "green": {"front": 350, "middle": 370, "back": 390}},
+        {"number": 2, "par": 4, "green": {"front": 380, "middle": 400, "back": 420}},
+        {"number": 3, "par": 4, "green": {"front": 340, "middle": 360, "back": 380}},
+        {"number": 4, "par": 4, "green": {"front": 420, "middle": 440, "back": 460}},
+        {"number": 5, "par": 5, "green": {"front": 520, "middle": 550, "back": 580}},
+        {"number": 6, "par": 4, "green": {"front": 400, "middle": 420, "back": 440}},
+        {"number": 7, "par": 4, "green": {"front": 360, "middle": 380, "back": 400}},
+        {"number": 8, "par": 3, "green": {"front": 160, "middle": 175, "back": 190}},
+        {"number": 9, "par": 4, "green": {"front": 340, "middle": 360, "back": 380}},
+        {"number": 10, "par": 4, "green": {"front": 320, "middle": 340, "back": 360}},
+        {"number": 11, "par": 3, "green": {"front": 160, "middle": 175, "back": 190}},
+        {"number": 12, "par": 4, "green": {"front": 360, "middle": 380, "back": 400}},
+        {"number": 13, "par": 4, "green": {"front": 400, "middle": 420, "back": 440}},
+        {"number": 14, "par": 5, "green": {"front": 540, "middle": 570, "back": 600}},
+        {"number": 15, "par": 4, "green": {"front": 400, "middle": 420, "back": 440}},
+        {"number": 16, "par": 4, "green": {"front": 360, "middle": 380, "back": 400}},
+        {"number": 17, "par": 4, "green": {"front": 400, "middle": 420, "back": 440}},
+        {"number": 18, "par": 4, "green": {"front": 340, "middle": 360, "back": 380}}
+      ]
+    }
+  ]
+}
+

@@ -1,9 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:math' as math;
+import 'dart:async';
 import 'package:porcupine_flutter/porcupine_manager.dart';
 import 'package:porcupine_flutter/porcupine_error.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:http/http.dart' as http;
 import 'config.dart';
+import 'models/course.dart';
+import 'services/course_service.dart';
+import 'services/intent_classifier.dart';
+import 'services/club_suggestion_service.dart';
+import 'services/weather_service.dart';
 
 enum CaddieState {
   off,
@@ -34,14 +44,36 @@ class _HeyCaddyHomePageState extends State<HeyCaddyHomePage>
   bool _isStarting = false;
   bool _isStopping = false;
 
-  // Status chip data (placeholders for future implementation)
+  // Status chip data
   String _courseName = 'Searching...';
-  final String _gpsAccuracy = '±8m';
-  final bool _isOnline = true;
+  String _gpsAccuracy = '--';
+  bool _isOnline = true;
   final bool _batteryMode = false;
+  Timer? _connectivityTimer;
 
   // Last spoken response (placeholder)
   String _lastResponse = '';
+
+  // Location tracking
+  StreamSubscription<Position>? _positionStream;
+  // Cached last known position for quick startup/offline fallback
+  // ignore: unused_field
+  Position? _lastKnownPosition;
+  String? _locationError;
+
+  // Course detection
+  final CourseService _courseService = CourseService();
+  Course? _activeCourse;
+  bool _isDetectingCourse = false;
+
+  // Voice command handling
+  final stt.SpeechToText _speech = stt.SpeechToText();
+  final FlutterTts _tts = FlutterTts();
+  bool _isListeningForCommand = false;
+  bool _isSpeaking = false;
+  
+  // Services
+  final WeatherService _weatherService = WeatherService();
 
   @override
   void initState() {
@@ -57,19 +89,234 @@ class _HeyCaddyHomePageState extends State<HeyCaddyHomePage>
     );
     
     _initializePorcupine();
-    _simulateStatusUpdates(); // Placeholder for real status updates
+    _initializeLocation();
+    _loadCachedCourse();
+    _initializeTTS();
+    _checkConnectivity();
+    _startConnectivityMonitoring();
   }
 
-  // Placeholder: Simulate status updates (replace with real GPS/network detection)
-  void _simulateStatusUpdates() {
-    // Simulate course detection after a delay
-    Future.delayed(const Duration(seconds: 3), () {
+  Future<void> _initializeTTS() async {
+    await _tts.setLanguage('en-US');
+    await _tts.setSpeechRate(0.5); // Slightly slower for clarity
+    await _tts.setVolume(1.0);
+    await _tts.setPitch(1.0);
+    
+    _tts.setCompletionHandler(() {
       if (mounted) {
         setState(() {
-          _courseName = 'Pebble Beach';
+          _isSpeaking = false;
         });
       }
     });
+  }
+
+  /// Load cached course on startup for quick display
+  Future<void> _loadCachedCourse() async {
+    final cached = await _courseService.getCachedCourse();
+    if (cached != null && mounted) {
+      setState(() {
+        _activeCourse = cached;
+        _courseName = cached.name;
+      });
+    }
+  }
+
+  /// Check connectivity with a simple HTTP HEAD request
+  Future<void> _checkConnectivity() async {
+    try {
+      final response = await http.head(
+        Uri.parse('https://www.google.com'),
+      ).timeout(const Duration(seconds: 3));
+      
+      if (mounted) {
+        setState(() {
+          _isOnline = response.statusCode == 200 || response.statusCode == 301 || response.statusCode == 302;
+        });
+      }
+    } catch (e) {
+      // Network error - offline
+      if (mounted) {
+        setState(() {
+          _isOnline = false;
+        });
+      }
+    }
+  }
+
+  /// Start periodic connectivity monitoring (every 30 seconds)
+  void _startConnectivityMonitoring() {
+    _connectivityTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      _checkConnectivity();
+    });
+  }
+
+  Future<void> _initializeLocation() async {
+    // Check if location services are enabled
+    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      setState(() {
+        _locationError = 'Location Services Off';
+        _gpsAccuracy = 'N/A';
+      });
+      return;
+    }
+
+    // Check location permission
+    LocationPermission permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) {
+        setState(() {
+          _locationError = 'Permission Denied';
+          _gpsAccuracy = 'N/A';
+        });
+        return;
+      }
+    }
+
+    if (permission == LocationPermission.deniedForever) {
+      setState(() {
+        _locationError = 'Permission Denied Forever';
+        _gpsAccuracy = 'N/A';
+      });
+      // Optionally open app settings
+      // await openAppSettings();
+      return;
+    }
+
+    // Load last known position from cache
+    try {
+      final cachedPosition = await Geolocator.getLastKnownPosition();
+      if (cachedPosition != null && mounted) {
+        _lastKnownPosition = cachedPosition;
+        _updateLocationDisplay(cachedPosition);
+      }
+    } catch (e) {
+      // No cached position available
+    }
+
+    // Start location stream with battery-conscious settings
+    _startLocationStream();
+  }
+
+  void _startLocationStream() {
+    // Battery-conscious location settings:
+    // - distanceFilter: 10 meters (only update when moved 10m)
+    // - accuracy: LocationAccuracy.medium (good balance of accuracy and battery)
+    // - timeLimit: none (continuous tracking)
+    final locationSettings = LocationSettings(
+      accuracy: LocationAccuracy.medium, // Medium accuracy for battery efficiency
+      distanceFilter: 10, // Update only when moved 10 meters
+      // Optional: timeLimit for periodic updates
+    );
+
+    _positionStream = Geolocator.getPositionStream(locationSettings: locationSettings)
+        .listen(
+      (Position position) {
+        if (mounted) {
+          _lastKnownPosition = position; // Cache last known position
+          _updateLocationDisplay(position);
+          _detectCourse(position); // Placeholder for course detection
+        }
+      },
+      onError: (error) {
+        if (mounted) {
+          setState(() {
+            _locationError = error.toString();
+            _gpsAccuracy = 'Error';
+          });
+        }
+      },
+    );
+
+    setState(() {
+      _locationError = null;
+    });
+  }
+
+  void _updateLocationDisplay(Position position) {
+    // Format accuracy: if accuracy is available, show it; otherwise show "Unknown"
+    String accuracyText;
+    if (position.accuracy > 0) {
+      final accuracyMeters = position.accuracy.round();
+      accuracyText = '±${accuracyMeters}m';
+    } else {
+      accuracyText = 'Unknown';
+    }
+
+    setState(() {
+      _gpsAccuracy = accuracyText;
+      _locationError = null;
+    });
+  }
+
+  /// Course detection based on location
+  Future<void> _detectCourse(Position position) async {
+    // Don't detect if already detecting or if accuracy is too poor
+    if (_isDetectingCourse || position.accuracy > 100) {
+      return;
+    }
+
+    // Check if cached course is still valid
+    final isCachedValid = await _courseService.isCachedCourseValid(position);
+    if (isCachedValid && _activeCourse != null) {
+      return; // Already have valid cached course
+    }
+
+    setState(() {
+      _isDetectingCourse = true;
+    });
+
+    try {
+      // Try to find nearest course
+      final course = await _courseService.findNearestCourse(
+        position,
+        online: _isOnline,
+        maxDistanceMeters: 5000, // 5km max
+      );
+
+      if (course != null && mounted) {
+        // Cache the course locally
+        await _courseService.cacheActiveCourse(course);
+
+        setState(() {
+          _activeCourse = course;
+          _courseName = course.name;
+          _isDetectingCourse = false;
+        });
+      } else if (mounted) {
+        // No course found nearby
+        setState(() {
+          _courseName = 'No Course Found';
+          _isDetectingCourse = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _courseName = 'Detection Error';
+          _isDetectingCourse = false;
+        });
+      }
+    }
+  }
+
+  /// Get yardages for current position (if course is active)
+  Future<String?> getYardages(Position position, {int? holeNumber}) async {
+    if (_activeCourse == null) return null;
+
+    // Calculate distance to green
+    // For now, use a simple calculation - in real app, would use hole-specific green coordinates
+    final greenTarget = holeNumber != null 
+        ? _activeCourse!.getGreenTarget(holeNumber)
+        : _activeCourse!.holes.first.greenTarget;
+
+    if (greenTarget == null) return null;
+
+    // Return yardages for front, middle, and back of green
+    // In real implementation, would calculate actual distance from current position to green coordinates
+    return 'Front ${greenTarget.front.round()} • Middle ${greenTarget.middle.round()} • Back ${greenTarget.back.round()}';
   }
 
   Future<void> _initializePorcupine() async {
@@ -130,15 +377,6 @@ class _HeyCaddyHomePageState extends State<HeyCaddyHomePage>
     // Trigger haptic feedback
     HapticFeedback.lightImpact();
 
-    // Simulate response (placeholder - replace with actual voice response)
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) {
-        setState(() {
-          _lastResponse = 'Front 142 • Middle 155 • Back 168';
-        });
-      }
-    });
-
     // Trigger stronger pulse for ~1 second
     _pulseController.animateTo(
       1.2,
@@ -163,6 +401,189 @@ class _HeyCaddyHomePageState extends State<HeyCaddyHomePage>
         }
       });
     });
+
+    // Start listening for voice command
+    _startListeningForCommand();
+  }
+
+  /// Start listening for voice command after wake word
+  Future<void> _startListeningForCommand() async {
+    if (_isListeningForCommand || _isSpeaking) return;
+
+    final available = await _speech.initialize();
+    if (!available) {
+      // Speech recognition not available, use default response
+      _handleDefaultResponse();
+      return;
+    }
+
+    setState(() {
+      _isListeningForCommand = true;
+    });
+
+    // Listen for command (3 second timeout)
+    _speech.listen(
+      onResult: (result) {
+        if (result.finalResult) {
+          _processCommand(result.recognizedWords);
+        }
+      },
+      listenFor: const Duration(seconds: 3),
+      pauseFor: const Duration(seconds: 1),
+      listenOptions: stt.SpeechListenOptions(
+        cancelOnError: true,
+        partialResults: false,
+      ),
+    );
+
+    // Timeout fallback
+    Future.delayed(const Duration(seconds: 4), () {
+      if (_isListeningForCommand && mounted) {
+        _speech.stop();
+        _handleDefaultResponse();
+      }
+    });
+  }
+
+  /// Process the recognized voice command
+  Future<void> _processCommand(String command) async {
+    if (!mounted) return;
+
+    setState(() {
+      _isListeningForCommand = false;
+    });
+
+    _speech.stop();
+
+    // Classify the intent
+    final parsed = IntentClassifier.classify(command);
+
+    // Ignore non-golf commands
+    if (parsed.intent == CommandIntent.unknown) {
+      _speak('I didn\'t understand that command.');
+      return;
+    }
+
+    // Handle based on intent
+    String response = '';
+    
+    switch (parsed.intent) {
+      case CommandIntent.yardage:
+        response = await _handleYardageCommand(parsed.parameters);
+        break;
+      case CommandIntent.clubSuggestion:
+        response = await _handleClubCommand(parsed.parameters);
+        break;
+      case CommandIntent.weather:
+        response = await _handleWeatherCommand();
+        break;
+      case CommandIntent.unknown:
+        _handleDefaultResponse();
+        return;
+    }
+
+    if (response.isNotEmpty) {
+      _speak(response);
+      setState(() {
+        _lastResponse = response;
+      });
+    }
+  }
+
+  /// Handle yardage command
+  Future<String> _handleYardageCommand(Map<String, dynamic> params) async {
+    if (_activeCourse == null || _lastKnownPosition == null) {
+      return 'No course detected. Please wait for GPS to locate a course.';
+    }
+
+    final yardages = await getYardages(_lastKnownPosition!);
+    if (yardages == null) {
+      return 'Unable to calculate yardages.';
+    }
+
+    final target = params['target'] as String?;
+    
+    // Format based on target preference
+    if (target == 'front' && _activeCourse != null) {
+      final greenTarget = _activeCourse!.holes.first.greenTarget;
+      return 'Front ${greenTarget.front.round()} yards.';
+    } else if (target == 'back' && _activeCourse != null) {
+      final greenTarget = _activeCourse!.holes.first.greenTarget;
+      return 'Back ${greenTarget.back.round()} yards.';
+    } else if (target == 'middle' || target == 'pin') {
+      final greenTarget = _activeCourse!.holes.first.greenTarget;
+      return 'Middle ${greenTarget.middle.round()} yards.';
+    } else {
+      // Return all yardages
+      return _formatYardageResponse(yardages);
+    }
+  }
+
+  /// Format yardage response for TTS
+  String _formatYardageResponse(String yardages) {
+    // Convert "Front 142 • Middle 155 • Back 168" to "Front 142, middle 155, back 168."
+    return '${yardages.replaceAll(' • ', ', ').toLowerCase()}.';
+  }
+
+  /// Handle club suggestion command
+  Future<String> _handleClubCommand(Map<String, dynamic> params) async {
+    int? distance = params['distance'] as int?;
+    
+    // If no distance specified, try to get from current position
+    if (distance == null && _activeCourse != null && _lastKnownPosition != null) {
+      final greenTarget = _activeCourse!.holes.first.greenTarget;
+      distance = greenTarget.middle.round();
+    }
+
+    if (distance == null) {
+      return 'Please specify a distance, or wait for course detection.';
+    }
+
+    return ClubSuggestionService.formatResponse(distance);
+  }
+
+  /// Handle weather command
+  Future<String> _handleWeatherCommand() async {
+    if (_lastKnownPosition == null) {
+      return 'Unable to get weather. GPS location not available.';
+    }
+
+    final weather = await _weatherService.getWeather(
+      _lastKnownPosition!,
+      online: _isOnline,
+    );
+
+    return weather.formatResponse(isOffline: !_isOnline);
+  }
+
+  /// Handle default response when no command recognized
+  void _handleDefaultResponse() {
+    if (_lastKnownPosition != null) {
+      getYardages(_lastKnownPosition!).then((yardages) {
+        if (yardages != null && mounted) {
+          final response = _formatYardageResponse(yardages);
+          _speak(response);
+          setState(() {
+            _lastResponse = response;
+          });
+        }
+      });
+    } else {
+      _speak('Ready. What can I help you with?');
+    }
+  }
+
+  /// Speak text using TTS
+  Future<void> _speak(String text) async {
+    if (_isSpeaking) {
+      await _tts.stop();
+    }
+
+    setState(() {
+      _isSpeaking = true;
+    });
+
+    await _tts.speak(text);
   }
 
   void _onPorcupineError(PorcupineException error) {
@@ -266,12 +687,43 @@ class _HeyCaddyHomePageState extends State<HeyCaddyHomePage>
       if (_state == CaddieState.listening) {
         _stopListening();
       }
+      // Pause location stream to save battery
+      _positionStream?.pause();
+    } else if (state == AppLifecycleState.resumed) {
+      // Resume location stream when app comes back to foreground
+      _positionStream?.resume();
+      // Re-check location services status
+      _checkLocationServices();
+    }
+  }
+
+  Future<void> _checkLocationServices() async {
+    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled && mounted) {
+      setState(() {
+        _locationError = 'Location Services Off';
+        _gpsAccuracy = 'N/A';
+      });
+      _positionStream?.cancel();
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    
+    // Stop location stream
+    _positionStream?.cancel();
+    
+    // Stop connectivity monitoring
+    _connectivityTimer?.cancel();
+    
+    // Stop speech recognition
+    _speech.stop();
+    _speech.cancel();
+    
+    // Stop TTS
+    _tts.stop();
     
     // Stop listening if active
     if (_state == CaddieState.listening) {
@@ -363,7 +815,10 @@ class _HeyCaddyHomePageState extends State<HeyCaddyHomePage>
                   _buildStatusChip(
                     label: 'GPS:',
                     value: _gpsAccuracy,
-                    icon: Icons.location_on,
+                    valueColor: _locationError != null 
+                        ? Colors.red[300] 
+                        : (_gpsAccuracy == '--' ? Colors.amber[300] : Colors.green[300]),
+                    icon: _locationError != null ? Icons.location_off : Icons.location_on,
                   ),
                   _buildStatusChip(
                     label: 'Network:',

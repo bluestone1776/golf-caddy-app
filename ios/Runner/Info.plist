@@ -47,5 +47,11 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>HeyCaddy needs microphone access to listen for wake words.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>HeyCaddy needs location access to detect your golf course and provide accurate distance measurements.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>HeyCaddy needs location access to detect your golf course and provide accurate distance measurements.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>HeyCaddy needs speech recognition to understand your voice commands after wake word detection.</string>
 </dict>
 </plist>

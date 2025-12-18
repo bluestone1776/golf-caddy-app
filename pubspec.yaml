@@ -33,6 +33,11 @@ dependencies:
   porcupine_flutter: ^4.0.0
   permission_handler: ^12.0.1
   flutter_voice_processor: ^1.1.2
+  geolocator: ^13.0.1
+  shared_preferences: ^2.3.3
+  http: ^1.2.2
+  speech_to_text: ^7.0.0
+  flutter_tts: ^4.1.0
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -63,6 +68,7 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
     - assets/heycaddy_ios.ppn
+    - assets/courses.json
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
